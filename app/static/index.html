@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EcoModel Optimizer - Neural Acceleration Telemetry</title>
+  <style>
+    /* Styling tokens based on DESIGN.md */
+    :root {
+      --bg: oklch(0 0 0);                  /* #000000 */
+      --surface: oklch(0.12 0.01 25);       /* Dark grey cockpit panel */
+      --surface-hover: oklch(0.16 0.01 25);
+      --border: oklch(0.20 0.01 25);        /* Muted border */
+      --border-focus: oklch(0.55 0.22 25);  /* Glowing F1 Red */
+      
+      --primary: oklch(0.55 0.22 25);       /* F1 Racing Red */
+      --primary-glow: oklch(0.55 0.22 25 / 0.25);
+      --accent: oklch(0.65 0.20 45);        /* Speed Orange */
+      --accent-glow: oklch(0.65 0.20 45 / 0.25);
+      
+      --ink: oklch(0.98 0 0);               /* White hot typography */
+      --ink-muted: oklch(0.70 0.01 25);     /* High contrast muted labels */
+      
+      --state-success: oklch(0.65 0.18 140); /* Optimal Green */
+      --state-warning: oklch(0.65 0.20 45);  /* Heavy Orange */
+      --state-danger: oklch(0.55 0.22 25);   /* Redesign Red */
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(10px);
+      z-index: 100;
+      position: sticky;
+      top: 0;
+    }
+
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .logo-indicator {
+      width: 12px;
+      height: 12px;
+      background-color: var(--primary);
+      box-shadow: 0 0 10px var(--primary);
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+    }
+
+    /* Accessibility toggle */
+    .toggle-container {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 22px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      transition: 0.2s;
+      border-radius: 11px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background-color: var(--ink-muted);
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--primary);
+      border-color: var(--primary);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(22px);
+      background-color: var(--ink);
+    }
+
+    input:focus-visible + .slider {
+      outline: 2px solid var(--primary);
+    }
+
+    /* Layout structure */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      min-height: calc(100vh - 65px);
+    }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      .visualizer-container {
+        height: 400px;
+        order: -1;
+      }
+    }
+
+    .dashboard-panel {
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      max-height: calc(100vh - 65px);
+    }
+
+    .panel-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .section-title {
+      font-size: 0.875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-muted);
+      border-left: 2px solid var(--primary);
+      padding-left: 0.5rem;
+    }
+
+    /* Grid layout for inputs */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .form-group.full-width {
+      grid-column: span 2;
+    }
+
+    label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      letter-spacing: 0.05em;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--ink);
+      padding: 0.6rem 0.8rem;
+      font-size: 0.875rem;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    select:focus, input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--border-focus);
+    }
+
+    /* Sparsity Slider */
+    .sparsity-range-container {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      background: var(--bg);
+      height: 6px;
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .slider-val {
+      font-family: monospace;
+      font-size: 0.875rem;
+      width: 45px;
+      text-align: right;
+    }
+
+    /* Button */
+    .action-btn {
+      background: var(--primary);
+      color: var(--ink);
+      border: none;
+      border-radius: 6px;
+      padding: 0.85rem;
+      font-size: 0.875rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: background-color 0.15s, box-shadow 0.15s;
+      outline: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .action-btn:hover {
+      background: oklch(0.60 0.23 25);
+      box-shadow: 0 0 12px var(--primary-glow);
+    }
+
+    .action-btn:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .action-btn:disabled {
+      background: var(--surface-hover);
+      color: var(--ink-muted);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* Telemetry indicators */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .telemetry-card {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 6px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .telemetry-card.full-width {
+      grid-column: span 2;
+    }
+
+    .telemetry-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .telemetry-val {
+      font-size: 1.5rem;
+      font-weight: 800;
+      font-family: monospace;
+    }
+
+    /* Status Display */
+    .readiness-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1rem;
+      background: var(--bg);
+    }
+
+    .status-badge {
+      padding: 0.4rem 0.8rem;
+      border-radius: 4px;
+      font-size: 0.875rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .status-optimal {
+      color: var(--state-success);
+      background: oklch(0.65 0.18 140 / 0.1);
+      border: 1px solid var(--state-success);
+    }
+
+    .status-heavy {
+      color: var(--state-warning);
+      background: oklch(0.65 0.20 45 / 0.1);
+      border: 1px solid var(--state-warning);
+    }
+
+    .status-redesign {
+      color: var(--state-danger);
+      background: oklch(0.55 0.22 25 / 0.1);
+      border: 1px solid var(--state-danger);
+    }
+
+    /* Table view */
+    .table-container {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.8125rem;
+    }
+
+    th {
+      color: var(--ink-muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      font-family: monospace;
+    }
+
+    tr:hover td {
+      background: var(--surface-hover);
+    }
+
+    /* Visualizer Container */
+    .visualizer-container {
+      position: relative;
+      background-color: #000;
+      outline: none;
+    }
+
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay {
+      position: absolute;
+      top: 1.5rem;
+      left: 1.5rem;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .overlay-badge {
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid var(--border);
+      padding: 0.4rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: monospace;
+      letter-spacing: 0.05em;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .overlay-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--state-success);
+    }
+
+    .overlay-indicator.processing {
+      background: var(--accent);
+      animation: pulse 1s infinite alternate;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.3; transform: scale(0.8); }
+      100% { opacity: 1; transform: scale(1.2); }
+    }
+
+    .controls-hint {
+      position: absolute;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid var(--border);
+      padding: 0.4rem 0.75rem;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      border-radius: 4px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-container">
+      <div class="logo-indicator"></div>
+      <h1>EcoModel Optimizer</h1>
+    </div>
+    <div class="header-controls">
+      <div class="toggle-container">
+        <span>Reduced Motion</span>
+        <label class="switch">
+          <input type="checkbox" id="reduced-motion-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left panel: Telemetry dashboard controls -->
+    <div class="dashboard-panel">
+      
+      <!-- Optimization setup form -->
+      <section class="panel-section">
+        <h2 class="section-title">Engine Configuration</h2>
+        <form id="config-form" class="form-grid">
+          
+          <div class="form-group full-width">
+            <label for="model-preset">Network Profile</label>
+            <select id="model-preset">
+              <option value="EcoBERT-Mini">EcoBERT-Mini (784-dim Attention/MLP Stack)</option>
+              <option value="ResNet-50 Lite">ResNet-50 Lite (Pruned Conv-weights)</option>
+              <option value="Custom Grid">Custom Dense Network</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label for="threshold">Sparsity Threshold</label>
+            <input type="number" id="threshold" value="0.00001" step="0.000001" min="0">
+          </div>
+
+          <div class="form-group">
+            <label for="sparsity-target">Compression Target</label>
+            <div class="sparsity-range-container">
+              <input type="range" id="sparsity-target" min="0" max="95" value="55">
+              <span class="slider-val" id="sparsity-target-val">55%</span>
+            </div>
+          </div>
+          
+          <button type="submit" class="action-btn full-width" id="optimize-btn">
+            <span>ENGAGE TENSOR OPTIMIZATION</span>
+          </button>
+          
+        </form>
+      </section>
+
+      <!-- Global telemetry metrics -->
+      <section class="panel-section">
+        <h2 class="section-title">Telemetry Overview</h2>
+        
+        <div class="readiness-status">
+          <label>Deployment Status</label>
+          <span class="status-badge status-optimal" id="readiness-rating">OPTIMAL</span>
+        </div>
+
+        <div class="telemetry-grid">
+          
+          <div class="telemetry-card">
+            <span class="telemetry-label">Total Parameters</span>
+            <span class="telemetry-val" id="total-params">1,536,000</span>
+          </div>
+
+          <div class="telemetry-card">
+            <span class="telemetry-label">Sparsity Ratio</span>
+            <span class="telemetry-val" id="avg-sparsity">55.0%</span>
+          </div>
+
+          <div class="telemetry-card">
+            <span class="telemetry-label">Original VRAM</span>
+            <span class="telemetry-val" id="orig-vram">5.86 MB</span>
+          </div>
+
+          <div class="telemetry-card">
+            <span class="telemetry-label">VRAM Saved</span>
+            <span class="telemetry-val" id="saved-vram">4.39 MB</span>
+          </div>
+
+          <div class="telemetry-card full-width">
+            <span class="telemetry-label">Quantization Error Variance</span>
+            <span class="telemetry-val" id="error-variance">0.00000000</span>
+          </div>
+          
+        </div>
+      </section>
+
+      <!-- Segmented layers breakdown -->
+      <section class="panel-section">
+        <h2 class="section-title">Layer Profiler Telemetry</h2>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Layer Name</th>
+                <th>Matrix Shape</th>
+                <th>Sparsity</th>
+                <th>FP32 Size</th>
+                <th>INT8 Size</th>
+              </tr>
+            </thead>
+            <tbody id="layers-tbody">
+              <!-- Dynamically populated rows -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Right panel: Interactive 3D Visualizer -->
+    <div class="visualizer-container">
+      <div id="canvas-container"></div>
+      
+      <div class="canvas-overlay">
+        <div class="overlay-badge">
+          <div class="overlay-indicator" id="status-indicator"></div>
+          <span id="status-label">STATUS: TELEMETRY TRACKING</span>
+        </div>
+        <div class="overlay-badge">
+          <span>Target Architecture:</span>
+          <span id="active-architecture" style="color: var(--accent);">EcoBERT-Mini</span>
+        </div>
+      </div>
+
+      <div class="controls-hint">
+        Left-click + drag to rotate | Scroll to zoom
+      </div>
+    </div>
+  </main>
+
+  <!-- Embed Three.js library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Simple OrbitControls injection since loading it as module can be tricky, we can implement mouse-drag handlers manually to ensure 100% local operation without ESM failures -->
+  <script>
+    // System variables and options
+    const reducedMotionToggle = document.getElementById('reduced-motion-toggle');
+    let isReducedMotion = false;
+    
+    reducedMotionToggle.addEventListener('change', (e) => {
+      isReducedMotion = e.target.checked;
+    });
+
+    // Preset architectures
+    const PRESETS = {
+      "EcoBERT-Mini": [
+        { name: "attention.query", shape: [784, 784] },
+        { name: "attention.key", shape: [784, 784] },
+        { name: "attention.value", shape: [784, 784] },
+        { name: "mlp.dense1", shape: [784, 3072] },
+        { name: "mlp.dense2", shape: [3072, 784] }
+      ],
+      "ResNet-50 Lite": [
+        { name: "conv1.weight", shape: [64, 3, 7, 7] },
+        { name: "layer1.0.conv1.weight", shape: [64, 64, 1, 1] },
+        { name: "layer1.0.conv2.weight", shape: [64, 64, 3, 3] },
+        { name: "layer2.0.conv1.weight", shape: [128, 128, 1, 1] },
+        { name: "fc.weight", shape: [1000, 2048] }
+      ],
+      "Custom Grid": [
+        { name: "encoder.layer0", shape: [1024, 1024] },
+        { name: "encoder.layer1", shape: [1024, 1024] },
+        { name: "decoder.layer0", shape: [1024, 1024] }
+      ]
+    };
+
+    // Update preset displays
+    const modelPresetSelect = document.getElementById('model-preset');
+    const sparsityTargetRange = document.getElementById('sparsity-target');
+    const sparsityTargetVal = document.getElementById('sparsity-target-val');
+    const activeArchLabel = document.getElementById('active-architecture');
+
+    sparsityTargetRange.addEventListener('input', (e) => {
+      sparsityTargetVal.textContent = `${e.target.value}%`;
+    });
+
+    modelPresetSelect.addEventListener('change', (e) => {
+      activeArchLabel.textContent = e.target.value;
+    });
+
+    // Setup 3D Scene
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    
+    // Camera settings
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+    camera.position.set(0, 3, 12);
+
+    // WebGL Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xff4b4b, 0.8);
+    dirLight1.position.set(10, 10, 5);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xffaa00, 0.6);
+    dirLight2.position.set(-10, -10, -5);
+    scene.add(dirLight2);
+
+    // Build neural grid particles
+    // We will render 5 vertical layers along the Z axis, representing 5 network layers.
+    // Each layer will have a grid of points (e.g. 10x10).
+    const LAYERS_COUNT = 5;
+    const GRID_SIZE = 10;
+    const particleCount = LAYERS_COUNT * GRID_SIZE * GRID_SIZE;
+    
+    const positions = new Float32Array(particleCount * 3);
+    const colors = new Float32Array(particleCount * 3);
+    const sizes = new Float32Array(particleCount);
+    
+    // Store original and current target animation states for each particle
+    const particlesData = [];
+
+    // F1 Racing Red: rgb(220, 20, 20) -> [0.86, 0.08, 0.08]
+    // Speed Orange: rgb(255, 90, 0) -> [1.0, 0.35, 0.0]
+    // White / Silver: [0.9, 0.9, 0.9]
+    
+    let index = 0;
+    for (let l = 0; l < LAYERS_COUNT; l++) {
+      const z = (l - (LAYERS_COUNT - 1) / 2) * 2.5; // Distribute sheets on Z
+      
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const posX = (x - (GRID_SIZE - 1) / 2) * 0.45;
+        
+        for (let y = 0; y < GRID_SIZE; y++) {
+          const posY = (y - (GRID_SIZE - 1) / 2) * 0.45;
+          
+          positions[index * 3] = posX;
+          positions[index * 3 + 1] = posY;
+          positions[index * 3 + 2] = z;
+          
+          // Default white/silver particles
+          colors[index * 3] = 0.95;
+          colors[index * 3 + 1] = 0.95;
+          colors[index * 3 + 2] = 0.95;
+          
+          sizes[index] = 1.0;
+          
+          particlesData.push({
+            origX: posX,
+            origY: posY,
+            origZ: z,
+            currentX: posX,
+            currentY: posY,
+            currentZ: z,
+            targetX: posX,
+            targetY: posY,
+            targetZ: z,
+            layer: l,
+            isDead: false,
+            scale: 1.0,
+            targetScale: 1.0,
+            opacity: 1.0,
+            targetOpacity: 1.0,
+            color: { r: 0.95, g: 0.95, b: 0.95 },
+            targetColor: { r: 0.95, g: 0.95, b: 0.95 }
+          });
+          
+          index++;
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    
+    // Point texture - custom procedural point rendering via shader material for high compatibility
+    const material = new THREE.PointsMaterial({
+      size: 0.16,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const particleSystem = new THREE.Points(geometry, material);
+    scene.add(particleSystem);
+
+    // Interactive Drag controls
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+    let rotationTarget = { x: 0.2, y: 0.2 };
+    
+    window.addEventListener('mousedown', (e) => {
+      if (e.target.tagName === 'CANVAS') {
+        isDragging = true;
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const deltaMove = {
+        x: e.offsetX - previousMousePosition.x,
+        y: e.offsetY - previousMousePosition.y
+      };
+
+      if (isDragging) {
+        rotationTarget.y += deltaMove.x * 0.005;
+        rotationTarget.x += deltaMove.y * 0.005;
+      }
+
+      previousMousePosition = {
+        x: e.offsetX,
+        y: e.offsetY
+      };
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    // Zoom controls via wheel
+    window.addEventListener('wheel', (e) => {
+      if (e.target.tagName === 'CANVAS') {
+        e.preventDefault();
+        camera.position.z += e.deltaY * 0.008;
+        camera.position.z = Math.max(4, Math.min(25, camera.position.z));
+      }
+    }, { passive: false });
+
+    // Window resize handler
+    window.addEventListener('resize', () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    });
+
+    // Animation status loops
+    let engineState = 'idle'; // idle, processing, complete
+    let spinSpeed = 0.003;
+    let timeScale = 1.0;
+    let frameId = null;
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      frameId = requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      // Adjust animation speeds based on state
+      if (engineState === 'processing') {
+        spinSpeed = isReducedMotion ? 0.0 : 0.035;
+      } else {
+        spinSpeed = isReducedMotion ? 0.0 : 0.002;
+      }
+
+      // Rotate particle system
+      particleSystem.rotation.y += spinSpeed;
+      if (!isReducedMotion) {
+        particleSystem.rotation.x += (rotationTarget.x - particleSystem.rotation.x) * 0.05;
+        particleSystem.rotation.z = Math.sin(elapsed * 0.5) * 0.05;
+      } else {
+        particleSystem.rotation.x = rotationTarget.x;
+        particleSystem.rotation.z = 0;
+      }
+
+      // Update particle positions, scales, and colors
+      const positionAttr = geometry.attributes.position;
+      const colorAttr = geometry.attributes.color;
+      
+      for (let i = 0; i < particleCount; i++) {
+        const p = particlesData[i];
+        
+        // Dynamic flow/drift (wave animation) when not processing
+        let driftY = 0;
+        if (engineState !== 'processing' && !isReducedMotion) {
+          driftY = Math.sin(elapsed * 1.5 + p.origX * 2 + p.origZ) * 0.05;
+        }
+
+        // Lerp positions
+        const lerpFactor = isReducedMotion ? 1.0 : 0.08;
+        p.currentX += (p.targetX - p.currentX) * lerpFactor;
+        p.currentY += ((p.targetY + driftY) - p.currentY) * lerpFactor;
+        p.currentZ += (p.targetZ - p.currentZ) * lerpFactor;
+        
+        // Lerp opacity and scales
+        p.opacity += (p.targetOpacity - p.opacity) * lerpFactor;
+        p.scale += (p.targetScale - p.scale) * lerpFactor;
+        
+        // Lerp colors
+        p.color.r += (p.targetColor.r - p.color.r) * lerpFactor;
+        p.color.g += (p.targetColor.g - p.color.g) * lerpFactor;
+        p.color.b += (p.targetColor.b - p.color.b) * lerpFactor;
+
+        // Write positions back to BufferAttribute
+        // If particle is dead, we collapse it towards the center or let it slide down
+        positionAttr.setXYZ(i, p.currentX, p.currentY, p.currentZ);
+        
+        // Write color
+        colorAttr.setXYZ(i, p.color.r * p.opacity, p.color.g * p.opacity, p.color.b * p.opacity);
+      }
+      
+      positionAttr.needsUpdate = true;
+      colorAttr.needsUpdate = true;
+      
+      renderer.render(scene, camera);
+    }
+    
+    // Start animation loop
+    animate();
+
+    // Trigger calculation API
+    const configForm = document.getElementById('config-form');
+    const optimizeBtn = document.getElementById('optimize-btn');
+    const statusIndicator = document.getElementById('status-indicator');
+    const statusLabel = document.getElementById('status-label');
+
+    configForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const presetName = modelPresetSelect.value;
+      const thresholdVal = parseFloat(document.getElementById('threshold').value);
+      const targetSparsity = parseFloat(sparsityTargetRange.value);
+
+      // Build target layers config based on selection
+      const layerConfigs = PRESETS[presetName].map(layer => {
+        return {
+          name: layer.name,
+          shape: layer.shape,
+          sparsity_ratio: targetSparsity
+        };
+      });
+
+      // Update UI state to processing
+      engineState = 'processing';
+      optimizeBtn.disabled = true;
+      optimizeBtn.querySelector('span').textContent = 'CALCULATING TELEMETRY...';
+      statusIndicator.className = 'overlay-indicator processing';
+      statusLabel.textContent = 'STATUS: RUNNING COMPUTATIONS';
+
+      // Animate 3D particles during processing
+      particlesData.forEach(p => {
+        // Reset scale and targets
+        p.targetX = p.origX;
+        p.targetY = p.origY;
+        p.targetZ = p.origZ;
+        p.targetOpacity = 0.9;
+        p.targetScale = 1.2;
+        // Turn into F1 red and orange during computation
+        if (p.layer % 2 === 0) {
+          p.targetColor = { r: 0.86, g: 0.08, b: 0.08 }; // Red
+        } else {
+          p.targetColor = { r: 1.0, g: 0.35, b: 0.0 };  // Orange
+        }
+      });
+
+      try {
+        const response = await fetch('/api/v1/optimize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model_name: presetName,
+            sparsity_threshold: thresholdVal,
+            layers: layerConfigs
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('Backend optimizer encountered an error');
+        }
+
+        const data = await response.json();
+        
+        // Show results
+        updateDashboardMetrics(data);
+        
+        // Apply compression simulation to 3D grid
+        engineState = 'complete';
+        statusIndicator.className = 'overlay-indicator';
+        statusLabel.textContent = 'STATUS: OPTIMIZATION STABLE';
+
+        // Apply sparsity pruning animation
+        // We prune points in each layer based on the actual sparsity returned by the server
+        for (let l = 0; l < LAYERS_COUNT; l++) {
+          const layerData = data.layers[Math.min(l, data.layers.length - 1)];
+          const layerSparsity = layerData.sparsity_pct; // percentage of elements to prune
+          
+          // Get all particles in this layer
+          const layerParticles = particlesData.filter(p => p.layer === l);
+          
+          // Clear previous states
+          layerParticles.forEach(p => {
+            p.targetX = p.origX;
+            p.targetY = p.origY;
+            p.targetZ = p.origZ;
+            p.targetOpacity = 0.95;
+            p.targetScale = 1.0;
+            // High fidelity coloring:
+            // Optimal readiness gets green-tinted colors, Redesign gets high-octane red/orange
+            if (data.readiness === 'OPTIMAL') {
+              p.targetColor = { r: 0.0, g: 0.86, b: 0.4 }; // Cyber Green
+            } else if (data.readiness === 'HEAVY') {
+              p.targetColor = { r: 1.0, g: 0.35, b: 0.0 }; // Speed Orange
+            } else {
+              p.targetColor = { r: 0.86, g: 0.08, b: 0.08 }; // F1 Red
+            }
+          });
+
+          // Determine count of particles to collapse
+          const pruneCount = Math.floor(layerParticles.length * (layerSparsity / 100.0));
+          
+          // Shuffle or select indices to prune
+          const shuffledParticles = [...layerParticles].sort(() => 0.5 - Math.random());
+          for (let i = 0; i < pruneCount; i++) {
+            const p = shuffledParticles[i];
+            p.isDead = true;
+            
+            // Collapse behavior: shrink, fade out, slide downwards
+            if (isReducedMotion) {
+              p.targetOpacity = 0.0;
+              p.targetScale = 0.0;
+            } else {
+              p.targetOpacity = 0.0;
+              p.targetScale = 0.1;
+              p.targetY = p.origY - 1.5; // Slide down out of layer plane
+              p.targetX = p.origX * 0.1; // Collapse toward center
+            }
+          }
+        }
+
+      } catch (err) {
+        console.error(err);
+        alert('Failed to execute optimization request. Verify uvicorn server connection.');
+        engineState = 'idle';
+        statusIndicator.className = 'overlay-indicator';
+        statusLabel.textContent = 'STATUS: ENGINE FAULT';
+        
+        // Reset grid to initial white
+        particlesData.forEach(p => {
+          p.targetX = p.origX;
+          p.targetY = p.origY;
+          p.targetZ = p.origZ;
+          p.targetOpacity = 0.85;
+          p.targetScale = 1.0;
+          p.targetColor = { r: 0.95, g: 0.95, b: 0.95 };
+        });
+      } finally {
+        optimizeBtn.disabled = false;
+        optimizeBtn.querySelector('span').textContent = 'ENGAGE TENSOR OPTIMIZATION';
+      }
+    });
+
+    // Populate dashboard labels and table
+    function updateDashboardMetrics(data) {
+      // 1. Total summary cards
+      document.getElementById('total-params').textContent = data.summary.total_params.toLocaleString();
+      document.getElementById('avg-sparsity').textContent = `${data.summary.average_sparsity}%`;
+      document.getElementById('orig-vram').textContent = `${data.summary.original_vram_mb} MB`;
+      document.getElementById('saved-vram').textContent = `${data.summary.vram_savings_mb} MB`;
+      document.getElementById('error-variance').textContent = data.summary.average_error_variance.toFixed(8);
+
+      // 2. Readiness badge
+      const rating = document.getElementById('readiness-rating');
+      rating.textContent = data.readiness;
+      rating.className = 'status-badge'; // reset
+      if (data.readiness === 'OPTIMAL') {
+        rating.classList.add('status-optimal');
+      } else if (data.readiness === 'HEAVY') {
+        rating.classList.add('status-heavy');
+      } else {
+        rating.classList.add('status-redesign');
+      }
+
+      // 3. Layer table
+      const tbody = document.getElementById('layers-tbody');
+      tbody.innerHTML = '';
+      
+      data.layers.forEach(layer => {
+        const tr = document.createElement('tr');
+        
+        // Name
+        const tdName = document.createElement('td');
+        tdName.textContent = layer.name;
+        tr.appendChild(tdName);
+
+        // Shape
+        const tdShape = document.createElement('td');
+        tdShape.textContent = `[${layer.shape.join(', ')}]`;
+        tr.appendChild(tdShape);
+
+        // Sparsity
+        const tdSparsity = document.createElement('td');
+        tdSparsity.textContent = `${layer.sparsity_pct}%`;
+        tr.appendChild(tdSparsity);
+
+        // FP32 size
+        const tdOrig = document.createElement('td');
+        tdOrig.textContent = `${layer.original_vram_mb} MB`;
+        tr.appendChild(tdOrig);
+
+        // INT8 size
+        const tdQuant = document.createElement('td');
+        tdQuant.textContent = `${layer.quantized_vram_mb} MB`;
+        tr.appendChild(tdQuant);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Trigger initial mock load data
+    (async () => {
+      // Create a default initial display state
+      const initialConfigs = PRESETS["EcoBERT-Mini"].map(layer => ({
+        name: layer.name,
+        shape: layer.shape,
+        sparsity_ratio: 55.0
+      }));
+      
+      // Inject mockup response before API is fully called to ensure visual layout doesn't start empty
+      const mockResult = {
+        model_name: "EcoBERT-Mini",
+        readiness: "OPTIMAL",
+        summary: {
+          total_params: 1536000,
+          original_vram_mb: 5.86,
+          quantized_vram_mb: 1.46,
+          vram_savings_mb: 4.39,
+          average_sparsity: 55.0,
+          average_error_variance: 0.0000185
+        },
+        layers: initialConfigs.map(c => ({
+          name: c.name,
+          shape: c.shape,
+          sparsity_pct: 55.0,
+          original_vram_mb: roundVal(c.shape[0] * c.shape[1] * 4 / (1024*1024)),
+          quantized_vram_mb: roundVal(c.shape[0] * c.shape[1] * 1 / (1024*1024))
+        }))
+      };
+      
+      updateDashboardMetrics(mockResult);
+      
+      function roundVal(v) { return Math.round(v * 100) / 100; }
+    })();
+  </script>
+</body>
+</html>
